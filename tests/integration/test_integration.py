@@ -209,6 +209,27 @@ async def test_removed_machine_removes_its_select_entity(
     assert hass.states.get("select.homeo_bath") is None
 
 
+async def test_removed_machine_resumes_its_value_when_re_added(
+    hass: HomeAssistant, setup_homeo, rules_dir, freezer
+):
+    hass.states.async_set("input_button.boost", "unknown")
+    entry = await setup_homeo({"bath.homeo": MACHINE})
+    freezer.tick(timedelta(seconds=1))
+    hass.states.async_set("input_button.boost", dt_util.utcnow().isoformat())
+    await hass.async_block_till_done()
+    assert hass.states.get("select.homeo_bath_mode").state == "boost"
+
+    (rules_dir / "bath.homeo").write_text(MACHINE.replace("bath_mode", "bath"))
+    await entry.runtime_data.async_reload()
+    await hass.async_block_till_done()
+    assert hass.states.get("select.homeo_bath_mode") is None
+
+    (rules_dir / "bath.homeo").write_text(MACHINE)
+    await entry.runtime_data.async_reload()
+    await hass.async_block_till_done()
+    assert hass.states.get("select.homeo_bath_mode").state == "boost"
+
+
 async def test_state_machine_restored_with_change_time(hass: HomeAssistant, setup_homeo, freezer):
     hass.states.async_set("input_button.boost", "unknown")
     entered = dt_util.utcnow() - timedelta(minutes=20)
