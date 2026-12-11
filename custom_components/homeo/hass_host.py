@@ -175,11 +175,10 @@ class HassHost:
         self.manager.publish_machine(name, value, changed_at, options)
 
     def restore_machine(self, name: str) -> tuple[str, float] | None:
+        registry = er.async_get(self.hass)
+        unique_id = MACHINE_UNIQUE_ID_PREFIX + name
         entity_id = (
-            er.async_get(self.hass).async_get_entity_id(
-                "select", DOMAIN, MACHINE_UNIQUE_ID_PREFIX + name
-            )
-            or f"select.homeo_{name}"
+            registry.async_get_entity_id("select", DOMAIN, unique_id) or f"select.homeo_{name}"
         )
         # A live entity (e.g. across a config-entry reload) wins over stored restore data.
         live = self.hass.states.get(entity_id)
@@ -188,6 +187,11 @@ class HassHost:
         restore_data = async_get_restore_data(self.hass)
         if hasattr(restore_data, "async_get_stored_state"):  # HA 2026.12+
             stored = restore_data.async_get_stored_state(entity_id)
+            # A machine removed from its file and since re-added: its registry entry was
+            # deleted, but its state is still stored under that entry's id (reused on re-add).
+            deleted = registry.deleted_entities.get(("select", DOMAIN, unique_id))
+            if stored is None and deleted is not None:
+                stored = restore_data.last_states_by_entity_registry_id.get(deleted.id)
         else:
             stored = restore_data.last_states.get(entity_id)
         if stored is None:
