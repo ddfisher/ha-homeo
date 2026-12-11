@@ -185,7 +185,11 @@ class HassHost:
         live = self.hass.states.get(entity_id)
         if live is not None and "changed_at" in live.attributes:
             return self._restored(live.state, live.attributes.get("changed_at"), live)
-        stored = async_get_restore_data(self.hass).last_states.get(entity_id)
+        restore_data = async_get_restore_data(self.hass)
+        if hasattr(restore_data, "async_get_stored_state"):  # HA 2026.12+
+            stored = restore_data.async_get_stored_state(entity_id)
+        else:
+            stored = restore_data.last_states.get(entity_id)
         if stored is None:
             return None
         extra = stored.extra_data.as_dict() if stored.extra_data else {}
